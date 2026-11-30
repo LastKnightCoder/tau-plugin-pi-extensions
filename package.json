@@ -1,0 +1,40 @@
+{
+  "name": "tau-plugin-pi-extensions",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "prepare:installer": "node prepare-installer.mjs",
+    "check": "node prepare-installer.mjs && tsc --noEmit",
+    "build": "node build.mjs",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.5.2",
+    "@tau/plugins": "npm:@xiongtao.xt/tau-plugins@0.66.0",
+    "@tau/ui": "npm:@xiongtao.xt/tau-ui@0.8.0",
+    "lucide-react": "0.399.0",
+    "proper-lockfile": "4.1.2",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.2.1",
+    "@types/proper-lockfile": "4.1.4",
+    "@types/react": "19.2.0",
+    "@types/react-dom": "19.2.0",
+    "typescript": "5.8.3",
+    "esbuild": "0.25.12",
+    "adm-zip": "0.5.16",
+    "vitest": "3.2.7"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LastKnightCoder/tau-plugin-pi-extensions.git"
+  }
+}

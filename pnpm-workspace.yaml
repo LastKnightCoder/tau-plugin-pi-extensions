@@ -1,0 +1,6 @@
+allowBuilds:
+  esbuild: true
+
+minimumReleaseAgeExclude:
+  - "@xiongtao.xt/tau-plugins@0.66.0"
+  - "@xiongtao.xt/tau-ui@0.8.0"

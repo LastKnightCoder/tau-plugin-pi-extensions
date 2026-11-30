@@ -1,0 +1,60 @@
+{
+  "id": "tau.pi-extensions",
+  "name": "Pi 扩展",
+  "description": "安装并管理 Pi 生态扩展，让新会话加载选定的资源。",
+  "version": "0.0.1",
+  "categories": [
+    "ai"
+  ],
+  "targets": {
+    "desktop": {
+      "minAppVersion": "0.70.0"
+    }
+  },
+  "backend": {
+    "entry": "backend.js",
+    "runtime": "node",
+    "apiVersion": 1,
+    "scope": "application",
+    "activation": "on-demand",
+    "lifetime": "persistent",
+    "reason": "下载 Pi 扩展、安装依赖并保存独立资源版本",
+    "systemAccess": [
+      "filesystem",
+      "network",
+      "process"
+    ],
+    "tools": [
+      {
+        "id": "node",
+        "command": "node"
+      }
+    ]
+  },
+  "agent": {
+    "apiVersion": 1,
+    "runtime": "node",
+    "modules": [
+      "agent/runtime.mjs"
+    ],
+    "engines": {
+      "pi": "1.5.2"
+    },
+    "assets": []
+  },
+  "locales": [
+    "zh-CN",
+    "zh-TW",
+    "en-US"
+  ],
+  "i18n": {
+    "zh-TW": {
+      "name": "Pi 擴充功能",
+      "description": "安裝並管理 Pi 生態擴充功能，讓新對話載入選定的資源。"
+    },
+    "en-US": {
+      "name": "Pi extensions",
+      "description": "Install and manage Pi packages for new conversations."
+    }
+  }
+}
