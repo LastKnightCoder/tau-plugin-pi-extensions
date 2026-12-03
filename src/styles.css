@@ -105,14 +105,14 @@
   padding: 2px 8px;
   border: 0;
   border-radius: var(--tau-radius-sm);
-  background: var(--tau-bg-sunken);
+  background: var(--tau-bg-hover);
   color: var(--tau-ink-2);
   font-family: var(--tau-font-mono);
   font-size: var(--tau-text-micro);
   cursor: pointer;
 }
 .pi-add-hint button:hover {
-  background: var(--tau-bg-hover);
+  background: var(--tau-bg-press);
   color: var(--tau-ink-1);
 }
 
@@ -158,7 +158,7 @@
   width: 32px;
   height: 32px;
   border-radius: var(--tau-radius-md);
-  background: var(--tau-bg-sunken);
+  background: var(--tau-bg-hover);
   color: var(--tau-ink-2);
 }
 .pi-package:not([data-enabled]) .pi-avatar,
@@ -262,8 +262,9 @@
   max-height: 160px;
   overflow: auto;
   padding: 8px 10px;
+  border: 1px solid var(--tau-line-1);
   border-radius: var(--tau-radius-sm);
-  background: var(--tau-bg-sunken);
+  background: var(--tau-bg-page);
   color: var(--tau-ink-2);
   font-family: var(--tau-font-mono);
   font-size: var(--tau-text-micro);
@@ -288,7 +289,7 @@
   height: 40px;
   margin-bottom: 4px;
   border-radius: 50%;
-  background: var(--tau-bg-sunken);
+  background: var(--tau-bg-hover);
   color: var(--tau-ink-2);
 }
 .pi-empty h3 {
