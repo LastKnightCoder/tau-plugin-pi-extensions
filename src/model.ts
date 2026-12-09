@@ -28,10 +28,40 @@ export type PackageSnapshot = {
 };
 export type InstallJob = InstallRequest & {
   operationId: string;
+  selectionId: string;
   replace?: string;
+  previousSpec?: PiPackageSpec;
   createdAt: number;
 };
-export type PackageSelection = { package: InstalledPackage; enabled: boolean; spec: PiPackageSpec };
+export type PackageSelection = { id: string; name: string; enabled: boolean; spec?: PiPackageSpec };
+export type LocalPackage = {
+  selectionId: string;
+  spec: PiPackageSpec;
+  package: InstalledPackage;
+  createdAt: number;
+};
+export type PackageView = PackageSelection & { local?: LocalPackage; installed: boolean };
+export type LegacySelection = { package: InstalledPackage; spec: PiPackageSpec };
+
+export function parseLegacySelections(value: unknown): LegacySelection[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error("Pi 扩展配置无效");
+  return value.map(value => {
+    const input = object(value);
+    return { package: parseInstalledPackage(input.package), spec: parseSpec(input.spec) };
+  });
+}
+
+export function sourceKind(source: string): "git" | "local" | "npm" {
+  if (/^git:|^git\+|\.git(#|@|$)|^(https?|ssh):\/\//i.test(source)) return "git";
+  if (/^npm:/i.test(source)) return "npm";
+  if (/^file:|^([a-z]:[\\/]|[\\/]|\.{1,2}[\\/]|~[\\/])/i.test(source)) return "local";
+  return "npm";
+}
+
+export function portableSpec(spec: PiPackageSpec): PiPackageSpec | undefined {
+  return sourceKind(sourceOf(spec)) === "local" ? undefined : spec;
+}
 
 export function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("需要对象");
@@ -120,10 +150,13 @@ export function parseSelections(value: unknown): PackageSelection[] {
   return value.map(value => {
     const input = object(value);
     if (typeof input.enabled !== "boolean") throw new Error("Pi 扩展启用状态无效");
+    const legacy = input.package === undefined ? undefined : parseInstalledPackage(input.package);
+    const spec = input.spec === undefined ? undefined : portableSpec(parseSpec(input.spec));
     return {
-      package: parseInstalledPackage(input.package),
+      id: legacy?.installationId ?? text(input.id),
+      name: legacy?.summary.name ?? text(input.name),
       enabled: input.enabled,
-      spec: parseSpec(input.spec),
+      ...(spec === undefined ? {} : { spec }),
     };
   });
 }
@@ -134,8 +167,23 @@ export function parseInstallJobs(value: unknown): InstallJob[] {
     const input = object(value);
     return {
       operationId: text(input.operationId),
+      selectionId: text(input.selectionId ?? input.replace ?? input.operationId),
       ...parseInstallRequest(input),
       ...(input.replace === undefined ? {} : { replace: text(input.replace) }),
+      ...(input.previousSpec === undefined ? {} : { previousSpec: parseSpec(input.previousSpec) }),
+      createdAt: typeof input.createdAt === "number" ? input.createdAt : 0,
+    };
+  });
+}
+
+export function parseLocalPackages(value: unknown): LocalPackage[] {
+  if (!Array.isArray(value)) throw new Error("本机 Pi 扩展记录无效");
+  return value.map(value => {
+    const input = object(value);
+    return {
+      selectionId: text(input.selectionId),
+      spec: parseSpec(input.spec),
+      package: parseInstalledPackage(input.package),
       createdAt: typeof input.createdAt === "number" ? input.createdAt : 0,
     };
   });

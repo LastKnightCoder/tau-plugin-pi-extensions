@@ -2,8 +2,19 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { defineBackend } from "@tau/plugins/backend";
 import { agentJson } from "@tau/plugins/agent-protocol";
-import { PiInstaller, defaultCacheRoot, publishFile } from "./installer";
-import { object, text, parseInstallRequest, parseInstalledPackage } from "./model";
+import { PiInstaller, defaultCacheRoot } from "./installer";
+import { publishFile } from "./files";
+import { PiLocalState } from "./local-state";
+import {
+  object,
+  text,
+  parseInstallRequest,
+  parseInstalledPackage,
+  parseSelections,
+  parseInstallJobs,
+  parseSpec,
+  parseLegacySelections,
+} from "./model";
 import { readPackage, digest } from "./snapshot";
 import type { InstallRequest } from "./model";
 
@@ -44,6 +55,8 @@ export default defineBackend({
       let installations = Promise.resolve();
       const changed = (operationId: string) => context.rpc.emit("job", { operationId });
       const schema = { parse: agentJson };
+      const localState = (value: Record<string, unknown>) =>
+        new PiLocalState(installer.cacheRoot, text(value.workspaceId));
       const status = (operationId: string) => {
         const root = installer.rootFor(operationId);
         if (existsSync(join(root, "snapshot.json"))) {
@@ -96,6 +109,16 @@ export default defineBackend({
         }
         try {
           installer.assertRequest(operationId, request);
+          localState(value).start({
+            operationId,
+            selectionId: text(value.selectionId),
+            ...request,
+            ...(value.replace === undefined ? {} : { replace: text(value.replace) }),
+            ...(value.previousSpec === undefined
+              ? {}
+              : { previousSpec: parseSpec(value.previousSpec) }),
+            createdAt: Date.now(),
+          });
         } catch (error) {
           console.warn("[pi-extension] install.rejected", {
             operationId,
@@ -162,6 +185,34 @@ export default defineBackend({
           operationId = text(value.operationId);
         if (value.request !== undefined) installer.assertRequest(operationId, value.request);
         return status(operationId);
+      });
+      context.rpc.register("local-state", { input: schema, output: schema }, input => {
+        const value = object(input);
+        return agentJson(
+          localState(value).reconcile(
+            parseSelections(value.selections),
+            parseInstallJobs(value.legacyJobs),
+            parseLegacySelections(value.legacySelections)
+          )
+        );
+      });
+      context.rpc.register("apply", { input: schema, output: schema }, input => {
+        const value = object(input),
+          operationId = text(value.operationId);
+        const state = localState(value);
+        const job = state.read().jobs.find(item => item.operationId === operationId);
+        if (!job) throw new Error("本机安装任务已移除");
+        installer.assertRequest(operationId, job);
+        const result = object(status(operationId));
+        if (result.state !== "completed") throw new Error("安装尚未完成");
+        return agentJson(state.apply(operationId, parseInstalledPackage(result.package)));
+      });
+      context.rpc.register("dismiss", { input: schema, output: schema }, input => {
+        const value = object(input),
+          operationId = text(value.operationId);
+        if (jobs.has(operationId)) throw new Error("安装仍在进行，请先取消");
+        localState(value).dismiss(operationId);
+        return null;
       });
       context.rpc.register("cancel", { input: schema, output: schema }, async input => {
         const operationId = text(object(input).operationId),

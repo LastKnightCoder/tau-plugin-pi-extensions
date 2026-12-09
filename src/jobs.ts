@@ -22,6 +22,7 @@ export interface JobView {
 }
 export interface JobsSnapshot {
   views: JobView[];
+  error?: string;
   /** 首次核对完成前为 false，界面不把空列表当成「没有任务」。 */
   ready: boolean;
 }
@@ -30,7 +31,7 @@ const POLL_MS = 1500;
 const codes = new Set<FailureCode>(["not-found", "auth", "network", "no-package", "failed"]);
 
 /**
- * 安装任务的唯一核对者：按资料库里的任务记录向后台查询真实状态，完成的任务按 operationId 应用一次。
+ * 安装任务的唯一核对者：查询本机后台的任务记录，完成的任务按 operationId 应用一次。
  * 生命周期跟随插件激活而不是页面，离页期间完成的安装同样会被应用。
  */
 export class InstallJobs {
@@ -93,7 +94,15 @@ export class InstallJobs {
 
   private async run() {
     if (this.context.signal.aborted) return;
-    const jobs = await this.manager.jobs();
+    let jobs: InstallJob[];
+    try {
+      jobs = await this.manager.jobs();
+    } catch (error) {
+      if (this.context.signal.aborted) return;
+      this.publish(this.withCanceling(this.snapshot.views), message(error));
+      this.schedule(true);
+      return;
+    }
     const views: JobView[] = [];
     for (const job of jobs) {
       const view = await this.inspect(job);
@@ -154,8 +163,8 @@ export class InstallJobs {
     );
   }
 
-  private publish(views: JobView[]) {
-    this.snapshot = { views, ready: true };
+  private publish(views: JobView[], error?: string) {
+    this.snapshot = { views, ready: true, ...(error ? { error } : {}) };
     for (const listener of this.listeners) listener(this.snapshot);
   }
 

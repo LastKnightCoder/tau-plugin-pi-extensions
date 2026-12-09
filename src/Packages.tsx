@@ -40,7 +40,8 @@ import type { InstallJobs, JobView, JobsSnapshot } from "./jobs";
 import {
   resourceKinds,
   sourceOf,
-  type PackageSelection,
+  sourceKind,
+  type PackageView,
   type PackageSummary,
   type PiPackageSpec,
 } from "./model";
@@ -55,13 +56,13 @@ export interface PackagesRuntime {
   jobs: InstallJobs;
 }
 
-function sourceKind(source: string): "git" | "local" | "npm" {
-  if (/^git:|^git\+|\.git(#|@|$)|^(https?|ssh):\/\//i.test(source)) return "git";
-  if (/^npm:/i.test(source)) return "npm";
-  if (/^([a-z]:[\\/]|[\\/]|\.{1,2}[\\/]|~[\\/])/i.test(source)) return "local";
-  return "npm";
-}
 const SOURCE_ICON = { git: GitBranch, local: Folder, npm: Package } as const;
+
+function installationSpec(item: PackageView): PiPackageSpec | undefined {
+  if (item.spec) return item.spec;
+  if (item.local && sourceKind(sourceOf(item.local.spec)) === "local") return item.local.spec;
+  return undefined;
+}
 
 export function resourceText(t: T, counts: PackageSummary["counts"]): string {
   return resourceKinds
@@ -118,28 +119,32 @@ export function Packages({
 }) {
   const { context, manager, jobs } = runtime;
   const { t } = useI18n(messages);
-  const [selections, setSelections] = useState<PackageSelection[]>();
+  const [selections, setSelections] = useState<PackageView[]>();
   const [snapshot, setSnapshot] = useState<JobsSnapshot>(jobs.current());
   const [source, setSource] = useState("");
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [removing, setRemoving] = useState<PackageSelection>();
+  const [removing, setRemoving] = useState<PackageView>();
   const backend = useBackendState(context);
   const blocked = backend === "blocked";
 
-  const refresh = async () => setSelections(await manager.selections());
+  const refresh = async () => {
+    setSelections(await manager.selections());
+    setLoadError("");
+  };
   useEffect(() => {
     let active = true;
-    void manager
-      .selections()
-      .then(value => active && setSelections(value))
-      .catch(error => active && setError(String(error)));
     const stop = jobs.watch(next => {
       setSnapshot(next);
       // 任务完成即被应用，列表随之刷新。
       void manager.selections().then(
-        value => active && setSelections(value),
-        () => undefined
+        value => {
+          if (!active) return;
+          setSelections(value);
+          setLoadError("");
+        },
+        error => active && setLoadError(error instanceof Error ? error.message : String(error))
       );
     });
     return () => {
@@ -172,6 +177,23 @@ export function Packages({
       void jobs.sync();
     }
   };
+  const installSelection = async (item: PackageView) => {
+    let spec = installationSpec(item);
+    if (!spec) {
+      try {
+        const [path] = await context.app.pickLocalPaths({
+          type: "directory",
+          title: t("pickFolder"),
+        });
+        if (!path) return;
+        spec = path;
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : String(error));
+        return;
+      }
+    }
+    await install(spec, item.id);
+  };
   const pickFolder = async () => {
     try {
       const [path] = await context.app.pickLocalPaths({
@@ -193,7 +215,7 @@ export function Packages({
     if (await install(value)) setSource("");
     setSubmitting(false);
   };
-  const edit = async (input: { installationId: string; enabled?: boolean; remove?: boolean }) => {
+  const edit = async (input: { selectionId: string; enabled?: boolean; remove?: boolean }) => {
     try {
       await manager.edit(agentJson(input));
       await refresh();
@@ -202,19 +224,19 @@ export function Packages({
       throw error;
     }
   };
-  const toggle = (item: PackageSelection, enabled: boolean) =>
-    void edit({ installationId: item.package.installationId, enabled }).then(
+  const toggle = (item: PackageView, enabled: boolean) =>
+    void edit({ selectionId: item.id, enabled }).then(
       () =>
         toast.success(
           t(enabled ? "toast.enabled" : "toast.disabled", {
-            name: item.package.summary.name,
+            name: item.name,
           })
         ),
       () => undefined
     );
-  const remove = async (item: PackageSelection) => {
-    await edit({ installationId: item.package.installationId, remove: true });
-    toast.success(t("toast.removed", { name: item.package.summary.name }), {
+  const remove = async (item: PackageView) => {
+    await edit({ selectionId: item.id, remove: true });
+    toast.success(t("toast.removed", { name: item.name }), {
       duration: 6000,
       // 移除只改资料库里的选择，本地副本仍在，原样放回即可撤销。
       action: {
@@ -240,6 +262,11 @@ export function Packages({
                 <p>{t("blocked.body")}</p>
               </div>
             </div>
+          )}
+          {(loadError || snapshot.error) && !blocked && (
+            <p className="pi-add-error" role="alert">
+              {loadError || snapshot.error}
+            </p>
           )}
           <form
             className="pi-add"
@@ -333,13 +360,13 @@ export function Packages({
             <Section title={t("section.installed")} count={selections.length}>
               {selections.map(item => (
                 <PackageRow
-                  key={item.package.installationId}
+                  key={item.id}
                   item={item}
                   t={t}
-                  updating={updating.has(item.package.installationId)}
+                  updating={updating.has(item.id)}
                   blocked={blocked}
                   onToggle={enabled => toggle(item, enabled)}
-                  onUpdate={() => void install(item.spec, item.package.installationId)}
+                  onUpdate={() => void installSelection(item)}
                   onRemove={() => setRemoving(item)}
                 />
               ))}
@@ -361,13 +388,13 @@ export function Packages({
             open={!!removing}
             onOpenChange={open => !open && setRemoving(undefined)}
             title={t("remove.title", {
-              name: removing?.package.summary.name ?? "",
+              name: removing?.name ?? "",
             })}
             description={t("remove.description")}
             impact={
-              removing && resourceText(t, removing.package.summary.counts)
+              removing?.local && resourceText(t, removing.local.package.summary.counts)
                 ? t("remove.impact", {
-                    resources: resourceText(t, removing.package.summary.counts),
+                    resources: resourceText(t, removing.local.package.summary.counts),
                   })
                 : undefined
             }
@@ -413,7 +440,7 @@ function PackageRow({
   onUpdate,
   onRemove,
 }: {
-  item: PackageSelection;
+  item: PackageView;
   t: T;
   updating: boolean;
   blocked: boolean;
@@ -421,9 +448,11 @@ function PackageRow({
   onUpdate(): void;
   onRemove(): void;
 }) {
-  const summary = item.package.summary;
-  const SourceIcon = SOURCE_ICON[sourceKind(sourceOf(item.spec))];
-  const resources = resourceText(t, summary.counts);
+  const summary = item.installed ? item.local?.package.summary : undefined;
+  const spec = installationSpec(item);
+  const source = summary?.source ?? (spec ? sourceOf(spec) : t("source.local"));
+  const SourceIcon = SOURCE_ICON[spec ? sourceKind(sourceOf(spec)) : "local"];
+  const resources = summary ? resourceText(t, summary.counts) : "";
   return (
     <div className="pi-package" data-enabled={item.enabled || undefined}>
       <span className="pi-avatar">
@@ -431,15 +460,16 @@ function PackageRow({
       </span>
       <div className="pi-package-main">
         <div className="pi-package-title">
-          <strong title={summary.name}>{summary.name}</strong>
-          {summary.version && <span className="pi-version">{summary.version}</span>}
+          <strong title={item.name}>{item.name}</strong>
+          {summary?.version && <span className="pi-version">{summary.version}</span>}
+          {!item.installed && <Tag color="gray">{t("local.missing")}</Tag>}
           {!item.enabled && <Tag color="gray">{t("disabled")}</Tag>}
           {updating && <Tag color="blue">{t("job.update")}</Tag>}
         </div>
         <div className="pi-package-meta">
           {resources && <span>{resources}</span>}
-          <span className="pi-source" title={summary.source}>
-            {summary.source}
+          <span className="pi-source" title={source}>
+            {source}
           </span>
         </div>
       </div>
@@ -458,13 +488,16 @@ function PackageRow({
             disabled={updating || blocked}
             onSelect={onUpdate}
           >
-            {t("action.update")}
+            {t(
+              item.installed ? "action.update" : spec ? "action.installLocal" : "action.chooseLocal"
+            )}
           </Menu.Item>
           <Menu.Item
             icon={<Copy {...ICON} />}
+            disabled={!spec}
             onSelect={() =>
               void navigator.clipboard
-                .writeText(summary.source)
+                .writeText(source)
                 .then(() => toast.success(t("toast.copied")))
             }
           >

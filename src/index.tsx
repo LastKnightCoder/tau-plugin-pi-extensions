@@ -4,7 +4,7 @@ import { Button, SettingRow } from "@tau/ui";
 import { PiPackageManager } from "./manager";
 import { InstallJobs } from "./jobs";
 import { Packages, type PackagesRuntime } from "./Packages";
-import { object, type PackageSelection } from "./model";
+import { object, type PackageView } from "./model";
 import { messages } from "./i18n";
 import "./styles.css";
 
@@ -13,7 +13,7 @@ declare const __PLUGIN_META__: { id: string; name: string; version: string };
 /** 设置里只留一行摘要，完整管理在插件页。 */
 function Summary({ runtime, open }: { runtime: PackagesRuntime; open(): void }) {
   const { t } = useI18n(messages);
-  const [selections, setSelections] = useState<PackageSelection[]>();
+  const [selections, setSelections] = useState<PackageView[]>();
   const [installing, setInstalling] = useState(0);
   useEffect(() => {
     let active = true;
@@ -31,7 +31,7 @@ function Summary({ runtime, open }: { runtime: PackagesRuntime; open(): void }) 
       stop();
     };
   }, [runtime]);
-  const enabled = selections?.filter(item => item.enabled).length ?? 0;
+  const enabled = selections?.filter(item => item.enabled && item.installed).length ?? 0;
   const parts = [
     selections?.length
       ? t("summary.count", { total: selections.length, enabled })

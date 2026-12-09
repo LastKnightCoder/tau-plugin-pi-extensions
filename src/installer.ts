@@ -1,12 +1,4 @@
-import { randomUUID } from "node:crypto";
-import {
-  mkdirSync,
-  writeFileSync,
-  readFileSync,
-  renameSync,
-  existsSync,
-  unlinkSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, existsSync } from "node:fs";
 import { basename, join, resolve, dirname } from "node:path";
 import { homedir } from "node:os";
 import type { BackendContext } from "@tau/plugins/backend";
@@ -23,6 +15,7 @@ import {
   type ResourceKind,
 } from "./model";
 import { digest, readPackage } from "./snapshot";
+import { publishFile } from "./files";
 
 export function defaultCacheRoot(pluginId: string): string {
   const base =
@@ -33,16 +26,6 @@ export function defaultCacheRoot(pluginId: string): string {
         ? join(homedir(), "Library/Caches")
         : join(homedir(), ".cache"));
   return resolve(process.env.TAU_PI_EXTENSION_CACHE ?? join(base, "taunote", pluginId));
-}
-export function publishFile(file: string, contents: string): void {
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  const temporary = file + "." + randomUUID() + ".tmp";
-  try {
-    writeFileSync(temporary, contents, { flag: "wx", mode: 0o600 });
-    renameSync(temporary, file);
-  } finally {
-    if (existsSync(temporary)) unlinkSync(temporary);
-  }
 }
 function immutableFile(file: string, contents: string): void {
   if (existsSync(file)) {
