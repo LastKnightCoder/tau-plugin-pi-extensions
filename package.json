@@ -1,6 +1,6 @@
 {
   "name": "tau-plugin-pi-extensions",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -9,7 +9,7 @@
     "prepare:installer": "node prepare-installer.mjs",
     "check": "node prepare-installer.mjs && tsc --noEmit",
     "build": "node build.mjs",
-    "test": "vitest run --config vitest.config.ts"
+    "test": "node prepare-installer.mjs && vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.5.2",

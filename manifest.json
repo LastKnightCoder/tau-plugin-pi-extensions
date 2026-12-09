@@ -2,7 +2,7 @@
   "id": "tau.pi-extensions",
   "name": "Pi 扩展",
   "description": "安装并管理 Pi 生态扩展，让新会话加载选定的资源。",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "categories": [
     "ai"
   ],
