@@ -1,3 +1,4 @@
+import { observePluginStorage } from "@tau/plugins/storage-observer";
 import { useEffect, useState } from "react";
 import { definePlugin, useI18n, type PluginPageProps } from "@tau/plugins";
 import { Button, SettingRow } from "@tau/ui";
@@ -61,6 +62,9 @@ export default definePlugin({
       };
       // 插件激活即核对一次，离页期间完成的安装也能及时应用。
       void runtime.jobs.sync();
+      context.register(
+        observePluginStorage(context, ["package-selections"], () => runtime.jobs.sync())
+      );
       context.agentExtensions.register({
         id: "packages",
         list: call => manager.bundles(call.signal),

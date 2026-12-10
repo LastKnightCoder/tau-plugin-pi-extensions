@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import type { JsonValue } from "@tau/plugins";
 import type { BackendDefinition } from "@tau/plugins/backend";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
@@ -211,4 +212,20 @@ it("同步配置暂时写入失败时保留本机任务，重试不会丢失安�
   await device.manager.apply({ operationId: "install" });
   expect(await device.manager.jobs()).toEqual([]);
   expect((await device.manager.selections()).map(item => item.installed)).toEqual([true]);
+});
+
+it("旧材料有未知项或迁移中被替换时保留原件，读取同步配置不抹去未知字段", async () => {
+  const device = await machine();
+  await device.install("old", "npm:fixture");
+  const config = device.values.get("package-selections") as JsonValue[];
+  device.values.set(
+    "package-selections",
+    config.map(value => ({ ...object(value), future: { enabled: 2 } }))
+  );
+  const original = JSON.stringify(device.values.get("package-selections"));
+  await device.manager.selections();
+  expect(JSON.stringify(device.values.get("package-selections"))).toBe(original);
+  device.values.set("install-jobs", [{ future: true }]);
+  await expect(device.manager.jobs()).rejects.toThrow("需要非空文本");
+  expect(device.values.get("install-jobs")).toEqual([{ future: true }]);
 });

@@ -97,6 +97,10 @@ export async function machine(
       set: async (key, value) => {
         values.set(key, value);
       },
+      compareAndDelete: async (key, expected) => {
+        if (JSON.stringify(values.get(key)) !== JSON.stringify(expected)) return false;
+        return values.delete(key);
+      },
       delete: async key => {
         values.delete(key);
       },

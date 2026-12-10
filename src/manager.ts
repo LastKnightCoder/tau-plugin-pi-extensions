@@ -33,8 +33,8 @@ export class PiPackageManager {
       const next = update ? await update(current) : current;
       this.context.signal.throwIfAborted();
       if (
-        JSON.stringify(stored) !== JSON.stringify(next) &&
-        (stored !== undefined || legacy !== undefined || update)
+        (update || (stored === undefined && legacy !== undefined)) &&
+        JSON.stringify(stored) !== JSON.stringify(next)
       )
         await this.context.storage.set("package-selections", agentJson(next));
       return next;
@@ -55,7 +55,8 @@ export class PiPackageManager {
   }
 
   private async local(selections: PackageSelection[], signal = this.context.signal) {
-    const legacyJobs = parseInstallJobs(await this.context.storage.get("install-jobs"));
+    const legacyJobsRaw = await this.context.storage.get("install-jobs");
+    const legacyJobs = parseInstallJobs(legacyJobsRaw);
     const legacySelections = await this.context.storage.get("packages");
     const state = object(
       await this.call(
@@ -64,33 +65,30 @@ export class PiPackageManager {
         signal
       )
     );
-    if (Array.isArray(state.imported) && state.imported.length) {
-      const imported = new Set(state.imported.map(text));
-      const pending = this.changes.then(async () => {
-        const remaining = parseInstallJobs(await this.context.storage.get("install-jobs")).filter(
-          job => !imported.has(job.operationId)
-        );
-        this.context.signal.throwIfAborted();
-        if (remaining.length) await this.context.storage.set("install-jobs", agentJson(remaining));
-        else await this.context.storage.delete("install-jobs");
-      });
-      this.changes = pending.catch(() => undefined);
-      await pending;
+    const importedJobs = Array.isArray(state.imported) ? state.imported : [];
+    const importedSelections = Array.isArray(state.importedSelections)
+      ? state.importedSelections
+      : [];
+    // 只有原值的每一项都已保存在本机时才条件删除；混合／未知旧材料保持原样。
+    if (
+      Array.isArray(legacyJobsRaw) &&
+      legacyJobsRaw.length === legacyJobs.length &&
+      importedJobs.length > 0 &&
+      legacyJobs.every(job => importedJobs.includes(job.operationId))
+    ) {
+      this.context.signal.throwIfAborted();
+      await this.context.storage.compareAndDelete?.("install-jobs", legacyJobsRaw);
     }
-    if (Array.isArray(state.importedSelections) && state.importedSelections.length) {
-      const imported = new Set(state.importedSelections.map(text));
-      const pending = this.changes.then(async () => {
-        const stored = await this.context.storage.get("packages");
-        if (!Array.isArray(stored)) return;
-        const remaining = stored.filter(
-          value => !imported.has(text(object(object(value).package).installationId))
-        );
-        this.context.signal.throwIfAborted();
-        if (remaining.length) await this.context.storage.set("packages", remaining);
-        else await this.context.storage.delete("packages");
-      });
-      this.changes = pending.catch(() => undefined);
-      await pending;
+    if (
+      Array.isArray(legacySelections) &&
+      importedSelections.length > 0 &&
+      legacySelections.every(value => {
+        const id = text(object(object(value).package).installationId);
+        return id && importedSelections.includes(id);
+      })
+    ) {
+      this.context.signal.throwIfAborted();
+      await this.context.storage.compareAndDelete?.("packages", legacySelections);
     }
     if (!Array.isArray(state.available)) throw new Error("本机 Pi 扩展状态无效");
     return {

@@ -1,6 +1,6 @@
 {
   "name": "tau-plugin-pi-extensions",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -13,8 +13,8 @@
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.5.2",
-    "@tau/plugins": "npm:@xiongtao.xt/tau-plugins@0.66.0",
-    "@tau/ui": "npm:@xiongtao.xt/tau-ui@0.8.0",
+    "@tau/plugins": "npm:@xiongtao.xt/tau-plugins@0.77.0",
+    "@tau/ui": "npm:@xiongtao.xt/tau-ui@0.9.0",
     "lucide-react": "0.399.0",
     "proper-lockfile": "4.1.2",
     "react": "19.2.0",
