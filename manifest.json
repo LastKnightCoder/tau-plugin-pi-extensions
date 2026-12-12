@@ -6,7 +6,7 @@
   "categories": ["ai"],
   "targets": {
     "desktop": {
-      "minAppVersion": "0.70.0"
+      "minAppVersion": "0.77.0"
     }
   },
   "backend": {
