@@ -14,7 +14,10 @@ it("后台恢复后自动应用先前等待的安装，无需重新进入页面"
   vi.useFakeTimers();
   const jobs = new InstallJobs(device.context, device.manager);
   device.transport.blocked = true;
+  const calls = device.transport.calls;
   await jobs.sync();
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(device.transport.calls).toBe(calls);
   expect(jobs.current().error).toContain("后台未授权");
   device.transport.blocked = false;
   await vi.advanceTimersToNextTimerAsync();

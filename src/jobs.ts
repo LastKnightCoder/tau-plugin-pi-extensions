@@ -40,6 +40,7 @@ export class InstallJobs {
   private readonly canceling = new Set<string>();
   private syncing: Promise<void> | undefined;
   private again = false;
+  private blocked = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private subscription: { dispose(): void | Promise<void> } | undefined;
 
@@ -49,7 +50,7 @@ export class InstallJobs {
   ) {
     context.signal.addEventListener("abort", () => {
       clearTimeout(this.timer);
-      void this.subscription?.dispose();
+      this.unsubscribe();
     });
   }
 
@@ -94,11 +95,23 @@ export class InstallJobs {
 
   private async run() {
     if (this.context.signal.aborted) return;
+    clearTimeout(this.timer);
     let jobs: InstallJob[];
     try {
+      const status = await this.context.backend.getState();
+      if (this.context.signal.aborted) return;
+      if (status.state === "blocked") {
+        if (!this.blocked) this.publish(this.withCanceling(this.snapshot.views), "后台未授权");
+        this.blocked = true;
+        this.unsubscribe();
+        if (!this.context.signal.aborted) this.timer = setTimeout(() => void this.sync(), 30_000);
+        return;
+      }
+      this.blocked = false;
       jobs = await this.manager.jobs();
     } catch (error) {
       if (this.context.signal.aborted) return;
+      this.blocked = false;
       this.publish(this.withCanceling(this.snapshot.views), message(error));
       this.schedule(true);
       return;
@@ -168,10 +181,16 @@ export class InstallJobs {
     for (const listener of this.listeners) listener(this.snapshot);
   }
 
+  private unsubscribe() {
+    const current = this.subscription;
+    this.subscription = undefined;
+    void current?.dispose();
+  }
+
   /** 有进行中的任务时订阅后台推送，并以轮询兜底推送在重连期间的丢失。 */
   private schedule(active: boolean) {
     clearTimeout(this.timer);
-    if (!active) return;
+    if (this.context.signal.aborted || !active) return this.unsubscribe();
     if (!this.subscription)
       try {
         this.subscription = this.context.backend.subscribe("job", () => void this.sync());
